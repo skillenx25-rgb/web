@@ -1,0 +1,271 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions for validation
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isValidEmail(email) {
+      return email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+    
+    function isValidPhone(phone) {
+      return phone.matches('^[+]?[0-9]{10,15}$');
+    }
+    
+    function isValidStatus(status, validStatuses) {
+      return status in validStatuses;
+    }
+    
+    function isValidExperience(experience) {
+      return experience in ['beginner', 'intermediate', 'advanced'];
+    }
+    
+    function isValidTimezone(timezone) {
+      return timezone.matches('^[A-Za-z_/]+$');
+    }
+    
+    function isValidFileType(fileType) {
+      return fileType in ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf'];
+    }
+    
+    function isValidFileSize(fileSize, maxSizeInBytes) {
+      return fileSize <= maxSizeInBytes;
+    }
+    
+    // Early Access Users Collection
+    match /earlyAccess/{document} {
+      allow read: if true; // Allow public read for analytics
+      allow create: if 
+        // Required fields validation
+        request.resource.data.keys().hasAll(['name', 'email', 'consent', 'interests', 'source', 'createdAt', 'updatedAt']) &&
+        // Field validation
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 100 &&
+        isValidEmail(request.resource.data.email) &&
+        request.resource.data.consent == true &&
+        request.resource.data.interests is list &&
+        request.resource.data.interests.size() > 0 &&
+        request.resource.data.source is string &&
+        request.resource.data.source.size() > 0 &&
+        // Optional fields validation
+        (!request.resource.data.keys().hasAny(['phone']) || 
+         (request.resource.data.phone is string && isValidPhone(request.resource.data.phone))) &&
+        (!request.resource.data.keys().hasAny(['linkedinProfile']) || 
+         request.resource.data.linkedinProfile is string) &&
+        (!request.resource.data.keys().hasAny(['university']) || 
+         request.resource.data.university is string) &&
+        (!request.resource.data.keys().hasAny(['degreeAndBranch']) || 
+         request.resource.data.degreeAndBranch is string) &&
+        (!request.resource.data.keys().hasAny(['graduationYear']) || 
+         (request.resource.data.graduationYear is int && 
+          request.resource.data.graduationYear >= 2020 && 
+          request.resource.data.graduationYear <= 2030)) &&
+        (!request.resource.data.keys().hasAny(['internships']) || 
+         request.resource.data.internships is string) &&
+        (!request.resource.data.keys().hasAny(['technicalSkills']) || 
+         request.resource.data.technicalSkills is string) &&
+        (!request.resource.data.keys().hasAny(['softSkills']) || 
+         request.resource.data.softSkills is string) &&
+        (!request.resource.data.keys().hasAny(['hasExistingResume']) || 
+         request.resource.data.hasExistingResume in ['yes-improvement', 'no-fresh']) &&
+        (!request.resource.data.keys().hasAny(['preferredResumeStyle']) || 
+         request.resource.data.preferredResumeStyle in ['simple-professional', 'creative-modern', 'ats-friendly']) &&
+        (!request.resource.data.keys().hasAny(['interestedInMockInterview']) || 
+         request.resource.data.interestedInMockInterview is bool) &&
+        (!request.resource.data.keys().hasAny(['mockInterviewDomain']) || 
+         (request.resource.data.mockInterviewDomain is list && 
+          request.resource.data.mockInterviewDomain.size() > 0)) &&
+        (!request.resource.data.keys().hasAny(['paymentScreenshotUrl']) || 
+         request.resource.data.paymentScreenshotUrl is string) &&
+        (!request.resource.data.keys().hasAny(['jobRoleForInterview']) || 
+         request.resource.data.jobRoleForInterview is string) &&
+        // Timestamp validation
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.updatedAt is timestamp;
+        
+      allow update: if false; // Prevent updates to maintain data integrity
+      allow delete: if false; // Prevent deletes to maintain data integrity
+    }
+    
+    // Mock Interview Bookings Collection
+    match /mockInterviews/{document} {
+      allow read: if true; // Allow public read for admin purposes
+      allow create: if 
+        // Required fields validation
+        request.resource.data.keys().hasAll(['userId', 'userEmail', 'userName', 'preferredDate', 'preferredTime', 'timezone', 'experience', 'industry', 'position', 'status', 'createdAt', 'updatedAt']) &&
+        // Field validation
+        request.resource.data.userId is string &&
+        request.resource.data.userId.size() > 0 &&
+        request.resource.data.userName is string &&
+        request.resource.data.userName.size() > 0 &&
+        request.resource.data.userName.size() <= 100 &&
+        isValidEmail(request.resource.data.userEmail) &&
+        request.resource.data.preferredDate is timestamp &&
+        request.resource.data.preferredTime is string &&
+        request.resource.data.preferredTime.size() > 0 &&
+        isValidTimezone(request.resource.data.timezone) &&
+        isValidExperience(request.resource.data.experience) &&
+        request.resource.data.industry is string &&
+        request.resource.data.industry.size() > 0 &&
+        request.resource.data.industry.size() <= 100 &&
+        request.resource.data.position is string &&
+        request.resource.data.position.size() > 0 &&
+        request.resource.data.position.size() <= 100 &&
+        isValidStatus(request.resource.data.status, ['pending', 'confirmed', 'completed', 'cancelled']) &&
+        // Optional fields validation
+        (!request.resource.data.keys().hasAny(['company']) || 
+         (request.resource.data.company is string && 
+          request.resource.data.company.size() <= 100)) &&
+        (!request.resource.data.keys().hasAny(['notes']) || 
+         (request.resource.data.notes is string && 
+          request.resource.data.notes.size() <= 1000)) &&
+        (!request.resource.data.keys().hasAny(['meetingLink']) || 
+         request.resource.data.meetingLink is string) &&
+        (!request.resource.data.keys().hasAny(['paymentScreenshot']) || 
+         request.resource.data.paymentScreenshot is string) &&
+        // Timestamp validation
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.updatedAt is timestamp;
+        
+      allow update: if 
+        // Only allow status updates and meeting link updates
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'meetingLink', 'updatedAt']) &&
+        isValidStatus(request.resource.data.status, ['pending', 'confirmed', 'completed', 'cancelled']) &&
+        (!request.resource.data.keys().hasAny(['meetingLink']) || 
+         request.resource.data.meetingLink is string) &&
+        request.resource.data.updatedAt is timestamp;
+        
+      allow delete: if false; // Prevent deletes to maintain data integrity
+    }
+    
+    // Resume Submissions Collection
+    match /resumeSubmissions/{document} {
+      allow read: if true; // Allow public read for admin purposes
+      allow create: if 
+        // Required fields validation
+        request.resource.data.keys().hasAll(['userId', 'userEmail', 'userName', 'originalResumeUrl', 'status', 'createdAt', 'updatedAt']) &&
+        // Field validation
+        request.resource.data.userId is string &&
+        request.resource.data.userId.size() > 0 &&
+        request.resource.data.userName is string &&
+        request.resource.data.userName.size() > 0 &&
+        request.resource.data.userName.size() <= 100 &&
+        isValidEmail(request.resource.data.userEmail) &&
+        request.resource.data.originalResumeUrl is string &&
+        request.resource.data.originalResumeUrl.size() > 0 &&
+        isValidStatus(request.resource.data.status, ['pending', 'processing', 'completed', 'failed']) &&
+        // Optional fields validation
+        (!request.resource.data.keys().hasAny(['tailoredResumeUrl']) || 
+         request.resource.data.tailoredResumeUrl is string) &&
+        (!request.resource.data.keys().hasAny(['jobDescription']) || 
+         (request.resource.data.jobDescription is string && 
+          request.resource.data.jobDescription.size() <= 2000)) &&
+        (!request.resource.data.keys().hasAny(['company']) || 
+         (request.resource.data.company is string && 
+          request.resource.data.company.size() <= 100)) &&
+        (!request.resource.data.keys().hasAny(['position']) || 
+         (request.resource.data.position is string && 
+          request.resource.data.position.size() <= 100)) &&
+        (!request.resource.data.keys().hasAny(['feedback']) || 
+         (request.resource.data.feedback is string && 
+          request.resource.data.feedback.size() <= 2000)) &&
+        // Timestamp validation
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.updatedAt is timestamp;
+        
+      allow update: if 
+        // Only allow status and feedback updates
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'tailoredResumeUrl', 'feedback', 'updatedAt']) &&
+        isValidStatus(request.resource.data.status, ['pending', 'processing', 'completed', 'failed']) &&
+        (!request.resource.data.keys().hasAny(['tailoredResumeUrl']) || 
+         request.resource.data.tailoredResumeUrl is string) &&
+        (!request.resource.data.keys().hasAny(['feedback']) || 
+         (request.resource.data.feedback is string && 
+          request.resource.data.feedback.size() <= 2000)) &&
+        request.resource.data.updatedAt is timestamp;
+        
+      allow delete: if false; // Prevent deletes to maintain data integrity
+    }
+    
+    // Contact Forms Collection
+    match /contactForms/{document} {
+      allow read: if true; // Allow public read for admin purposes
+      allow create: if 
+        // Required fields validation
+        request.resource.data.keys().hasAll(['name', 'email', 'subject', 'message', 'type', 'status', 'createdAt', 'updatedAt']) &&
+        // Field validation
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 100 &&
+        isValidEmail(request.resource.data.email) &&
+        request.resource.data.subject is string &&
+        request.resource.data.subject.size() > 0 &&
+        request.resource.data.subject.size() <= 200 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 2000 &&
+        request.resource.data.type in ['general', 'support', 'partnership', 'feedback'] &&
+        isValidStatus(request.resource.data.status, ['new', 'read', 'replied', 'closed']) &&
+        // Timestamp validation
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.updatedAt is timestamp;
+        
+      allow update: if 
+        // Only allow status updates
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        isValidStatus(request.resource.data.status, ['new', 'read', 'replied', 'closed']) &&
+        request.resource.data.updatedAt is timestamp;
+        
+      allow delete: if false; // Prevent deletes to maintain data integrity
+    }
+    
+    // Newsletter Subscriptions Collection
+    match /newsletter/{document} {
+      allow read: if true; // Allow public read for admin purposes
+      allow create: if 
+        // Required fields validation
+        request.resource.data.keys().hasAll(['email', 'interests', 'status', 'subscribedAt', 'createdAt', 'updatedAt']) &&
+        // Field validation
+        isValidEmail(request.resource.data.email) &&
+        request.resource.data.interests is list &&
+        request.resource.data.interests.size() > 0 &&
+        request.resource.data.status in ['active', 'unsubscribed'] &&
+        request.resource.data.subscribedAt is timestamp &&
+        // Optional fields validation
+        (!request.resource.data.keys().hasAny(['name']) || 
+         (request.resource.data.name is string && 
+          request.resource.data.name.size() <= 100)) &&
+        (!request.resource.data.keys().hasAny(['unsubscribedAt']) || 
+         request.resource.data.unsubscribedAt is timestamp) &&
+        // Timestamp validation
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.updatedAt is timestamp;
+        
+      allow update: if 
+        // Only allow status and unsubscribedAt updates
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'unsubscribedAt', 'updatedAt']) &&
+        request.resource.data.status in ['active', 'unsubscribed'] &&
+        (!request.resource.data.keys().hasAny(['unsubscribedAt']) || 
+         request.resource.data.unsubscribedAt is timestamp) &&
+        request.resource.data.updatedAt is timestamp;
+        
+      allow delete: if false; // Prevent deletes to maintain data integrity
+    }
+    
+    // Users Collection (for future authentication)
+    match /users/{userId} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Admin Collection (for admin operations)
+    match /admin/{document} {
+      allow read, write: if isAuthenticated() && 
+        // Add your admin email check here
+        request.auth.token.email in ['admin@skillenx.com', 'contact@skillenx.com'];
+    }
+  }
+}

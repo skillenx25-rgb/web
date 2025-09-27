@@ -1,0 +1,84 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Helper functions for validation
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isValidFileType(contentType) {
+      return contentType in [
+        'image/jpeg',
+        'image/png', 
+        'image/jpg',
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      ];
+    }
+    
+    function isValidFileSize(size) {
+      return size <= 5 * 1024 * 1024; // 5MB limit
+    }
+    
+    function isValidPath(path) {
+      return path.matches('^(payment-screenshots|resume-submissions|profile-pictures)/[a-zA-Z0-9@._-]+/.*');
+    }
+    
+    function sanitizeEmail(email) {
+      return email.replace(/[^a-zA-Z0-9@._-]/g, '_');
+    }
+    
+    // Payment Screenshots
+    match /payment-screenshots/{email}/{fileName} {
+      allow read: if true; // Allow public read for admin purposes
+      allow write: if 
+        isValidFileType(request.resource.contentType) &&
+        isValidFileSize(request.resource.size) &&
+        isValidPath(resource.name) &&
+        // Validate file name format (timestamp_filename.extension)
+        fileName.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]+\\.(jpg|jpeg|png|pdf)$');
+        
+      allow delete: if false; // Prevent deletes to maintain data integrity
+    }
+    
+    // Resume Submissions
+    match /resume-submissions/{email}/{fileName} {
+      allow read: if true; // Allow public read for admin purposes
+      allow write: if 
+        isValidFileType(request.resource.contentType) &&
+        isValidFileSize(request.resource.size) &&
+        isValidPath(resource.name) &&
+        // Validate file name format (timestamp_filename.extension)
+        fileName.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]+\\.(pdf|doc|docx)$');
+        
+      allow delete: if false; // Prevent deletes to maintain data integrity
+    }
+    
+    // Profile Pictures (for future use)
+    match /profile-pictures/{email}/{fileName} {
+      allow read: if true; // Allow public read
+      allow write: if 
+        isValidFileType(request.resource.contentType) &&
+        isValidFileSize(request.resource.size) &&
+        isValidPath(resource.name) &&
+        // Validate file name format (timestamp_filename.extension)
+        fileName.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]+\\.(jpg|jpeg|png)$');
+        
+      allow delete: if false; // Prevent deletes to maintain data integrity
+    }
+    
+    // Admin files (for admin operations)
+    match /admin/{allPaths=**} {
+      allow read, write: if isAuthenticated() && 
+        // Add your admin email check here
+        request.auth.token.email in ['admin@skillenx.com', 'contact@skillenx.com'];
+    }
+    
+    // Deny all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
